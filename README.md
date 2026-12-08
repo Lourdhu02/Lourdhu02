@@ -53,6 +53,10 @@
 
 <picture><source media="(max-width: 600px)" srcset="assets/path-narrow.svg"><img src="assets/path.svg" width="100%" alt="Career. 2026 to now: senior AI engineer at Sujanix, meter-reading OCR from models to TensorRT, Triton and production. 2024 to 2025: founder of Spacedrift, ML builds, data annotation and research support. 2024: data science intern at Brainovision, forecasting with GBM ensembles, +15% accuracy. Kaggle Notebooks Expert. Machine Learning Specialization, DeepLearning.AI and Stanford. Data Science with Python, NPTEL and IIT Madras."></picture>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/h-rules-dark.svg"><img src="assets/h-rules-light.svg" alt="Six. Rules"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/h-stats-dark.svg"><img src="assets/h-stats-light.svg" alt="Six. Stats"></picture>
+
+<picture><source media="(max-width: 600px)" srcset="assets/stats-narrow.svg"><img src="assets/stats.svg" width="100%" alt="GitHub in numbers, refreshed daily: contributions, commits and pull requests over the last twelve months, public repositories, stars and followers; a contribution calendar; longest and current streaks, active days, daily average, busiest day and weekday; languages; and the most-starred repositories."></picture>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/h-rules-dark.svg"><img src="assets/h-rules-light.svg" alt="Seven. Rules"></picture>
 
 <picture><source media="(max-width: 600px)" srcset="assets/rules-narrow.svg"><img src="assets/rules.svg" width="100%" alt="Seven rules. Measure before you claim. A model isn't done until it survives production. Read the decoder before you blame the model. Profile before you buy hardware. Never drop data silently. Ship behind a canary, and keep a fallback. Delete more than you add. Think lightly of yourself and deeply of the world: Miyamoto Musashi, Dokkōdō, 1645. A red seal reading dō, the Way."></picture>

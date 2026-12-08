@@ -12,6 +12,7 @@ Motion plays once and stops, and is skipped for visitors who ask for reduced mot
 | `skills.svg` | eight skill areas, then thirty tools with their marks in ink |
 | `building.svg` | open-source projects, courses and writing |
 | `path.svg` | career and credentials |
+| `stats.svg` | GitHub in numbers, drawn from `stats.json`: totals, a contribution calendar, streaks, languages, most-starred |
 | `rules.svg` | the seven rules, a line from Musashi's *Dokkōdō*, and the seal |
 | `*-narrow.svg` | the same panels re-set for phones, swapped in below 600 px |
 | `h-*-{light,dark}.svg` | section headers: kanji numeral, title, hairline |
@@ -25,6 +26,9 @@ npm install                       # fonts and icons
 pip install -r requirements.txt   # fonttools, brotli, uharfbuzz
 python3 build.py                  # writes ../*.svg
 ```
+
+`stats.py` refreshes `stats.json` from the GitHub API, and `.github/workflows/stats.yml` runs it daily, rebuilds the
+images and commits them. Until its first run the panel shows account totals only.
 
 To change content, edit the constants under `content` in `build.py` (`NAME`, `ROLE`, `TAGLINE`, `STATS`, `CARDS`,
 `NOTES`, `SKILLS`, `TOOLS`, `BUILDING`, `PATH`, `RULES`, `SECTIONS`, `LINKS`, `QUOTE_*`, `SEAL_MARK`). Colours are the constants at the top. The build stops if a character has no glyph
