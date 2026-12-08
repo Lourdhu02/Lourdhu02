@@ -1,10 +1,11 @@
 {
   "name": "readme-theme",
   "private": true,
-  "description": "Fonts and logos for the profile README's generated images (built by build.py).",
+  "description": "Fonts and icons for the profile README's generated images (built by build.py).",
   "dependencies": {
-    "@fontsource/big-shoulders-display": "5.3.0",
-    "jetbrains-mono": "1.0.6",
-    "simple-icons": "16.32.0"
+    "@fontsource/instrument-serif": "5.2.8",
+    "@fontsource/inter": "5.2.8",
+    "@fontsource/shippori-mincho": "5.2.8",
+    "@phosphor-icons/core": "2.1.1"
   }
 }
