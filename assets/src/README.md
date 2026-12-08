@@ -7,13 +7,14 @@ Motion plays once and stops, and is skipped for visitors who ask for reduced mot
 | file | what it draws |
 |---|---|
 | `hero.svg` | name, role, tagline, three numbers; an ensō brush circle draws once, then the seal presses in |
-| `ledger.svg` | the four production results, typeset |
+| `card-*.svg` | one card per selected work: label, title, one line, three or four numbers |
+| `tools.svg` | the tools, grouped, each with its mark in ink |
 | `closing.svg` | a line from Musashi's *Dokkōdō* and the seal |
-| `*-narrow.svg` | the same three, re-set for phones and swapped in below 600 px |
+| `*-narrow.svg` | the same panels re-set for phones, swapped in below 600 px |
 | `h-*-{light,dark}.svg` | section headers: kanji numeral, title, hairline |
 | `btn-*-{light,dark}.svg` | link buttons: one thin icon and a label |
 
-The hero, ledger and closing are white paper in both GitHub themes. Headers and buttons are transparent and swap
+The panels are white paper in both GitHub themes. Headers and buttons are transparent and swap
 ink colour with `<picture>`.
 
 ```bash
@@ -22,9 +23,9 @@ pip install -r requirements.txt   # fonttools, brotli, uharfbuzz
 python3 build.py                  # writes ../*.svg
 ```
 
-To change content, edit the constants under `content` in `build.py` (`NAME`, `ROLE`, `TAGLINE`, `STATS`, `LEDGER`,
-`SECTIONS`, `LINKS`, `QUOTE_*`). Colours are the constants at the top. The build stops if a character has no glyph
-or a ledger number does not fit its column.
+To change content, edit the constants under `content` in `build.py` (`NAME`, `ROLE`, `TAGLINE`, `STATS`, `CARDS`,
+`TOOLS`, `SECTIONS`, `LINKS`, `QUOTE_*`, `SEAL_MARK`). Colours are the constants at the top. The build stops if a character has no glyph
+or a line, number or tool name does not fit its space.
 
-Type: Instrument Serif (display), Inter (labels), Shippori Mincho (Japanese), all SIL OFL 1.1.
-Icons: Phosphor Light (MIT). The seal reads ラジュ, "Raju".
+Type: Shippori Mincho (display and Japanese), Cormorant Garamond italic, Inter (labels), all SIL OFL 1.1.
+Icons: Phosphor Light (MIT) and Simple Icons (CC0), all in one ink. The seal reads 道, *dō*, "the Way".
