@@ -5,8 +5,10 @@ no fonts at view time and look the same everywhere. Motion plays once and stops.
 """
 from __future__ import annotations
 
+import datetime
 import glob
 import io
+import json
 import math
 import random
 import re
@@ -404,7 +406,8 @@ RULES = ["Measure before you claim.", "A model isn't done until it survives prod
 NUMERALS = "一二三四五六七"
 
 SECTIONS = [("work", "一", "Selected work"), ("notes", "二", "Field notes"), ("skills", "三", "Skills"),
-            ("building", "四", "Also building"), ("path", "五", "Path"), ("rules", "六", "Rules")]
+            ("building", "四", "Also building"), ("path", "五", "Path"), ("stats", "六", "Stats"),
+            ("rules", "七", "Rules")]
 
 LINKS = [("portfolio", "globe-simple", "Portfolio"), ("linkedin", "linkedin-logo", "LinkedIn"),
          ("email", "envelope-simple", "Email"), ("kaggle", "chart-line-up", "Kaggle")]
@@ -415,7 +418,7 @@ QUOTE_BY = "MIYAMOTO MUSASHI · DOKKŌDŌ, 1645"
 
 
 def dims(narrow):
-    return (420, 24) if narrow else (W, 40)
+    return (420, 12) if narrow else (W, 14)
 
 
 def rise(d) -> str:
@@ -467,19 +470,19 @@ def grid(entries, x0, y, width, cols, delay=0.3, gap=30, title_size=17, body_siz
 
 def hero(narrow=False) -> str:
     w, x0 = dims(narrow)
-    h = 560 if narrow else 372
-    cx, cy, r = (322, 98, 60) if narrow else (640, 148, 96)
+    h = 500 if narrow else 318
+    cx, cy, r = (336, 84, 58) if narrow else (676, 116, 90)
     b = [f"<defs>{WORN}</defs>", enso(cx, cy, r)]
     b.append(hanko(cx + r * 0.56, cy + r * 0.40, 40 if narrow else 52, ' class="press" style="animation-delay:2.7s"'))
     if narrow:
-        b.append(kicker(x0, 44, ROLE, 12, 2.0, ' class="rise"'))
-        b.append(text(SANS_B, PLACE, x0 + 16, 64, 12, SOFT, track=2.0, extra=' class="rise"'))
-        name_y, name_size, tag_y, tag_size, rule_y = 228, 58, 270, 27, 332
+        b.append(kicker(x0, 26, ROLE, 12, 2.0, ' class="rise"'))
+        b.append(text(SANS_B, PLACE, x0 + 16, 46, 12, SOFT, track=2.0, extra=' class="rise"'))
+        name_y, name_size, tag_y, tag_size, rule_y = 196, 60, 236, 27, 290
     else:
-        b.append(kicker(x0, 52, f"{ROLE}  ·  {PLACE}", 12.5, 2.2, ' class="rise"'))
-        b.append(vtext(SEAL, KANJI, 790, 40, 19, INK, gap=5, extra=rise(2.4)))
-        b.append(f'<rect x="789.5" y="94" width="1" height="42" fill="{SHU}"{rise(2.4)}/>')
-        name_y, name_size, tag_y, tag_size, rule_y = 144, 74, 192, 31, 276
+        b.append(kicker(x0, 28, f"{ROLE}  ·  {PLACE}", 12.5, 2.2, ' class="rise"'))
+        b.append(vtext(SEAL, KANJI, 806, 18, 19, INK, gap=5, extra=rise(2.4)))
+        b.append(f'<rect x="805.5" y="72" width="1" height="42" fill="{SHU}"{rise(2.4)}/>')
+        name_y, name_size, tag_y, tag_size, rule_y = 114, 78, 160, 31, 232
     assert x0 + measure(DISPLAY, NAME, name_size) < (w - x0 if narrow else cx - r - 14), "name too wide"
     b.append(text(DISPLAY, NAME, x0 - 2, name_y, name_size, extra=rise(.15)))
     for i, line in enumerate(TAGLINE):
@@ -489,23 +492,23 @@ def hero(narrow=False) -> str:
     for i, (num, unit, label) in enumerate(STATS):
         d = rise(1.1 + .12 * i)
         if narrow:
-            y = rule_y + 48 + 48 * i
+            y = rule_y + 44 + 46 * i
             b.append(f"<g{d}>{number(x0, y, num, unit, 32)[0]}{text(SANS, label, x0 + 104, y - 3, 14, SOFT)}</g>")
             assert x0 + 104 + measure(SANS, label, 14) < w - 10, label
         else:
             x = x0 + col * i
             assert measure(SANS, label, 12.5) < col - 8, label
-            b.append(f"<g{d}>{number(x, rule_y + 50, num, unit, 36)[0]}{text(SANS, label, x, rule_y + 73, 12.5, SOFT)}</g>")
+            b.append(f"<g{d}>{number(x, rule_y + 46, num, unit, 36)[0]}{text(SANS, label, x, rule_y + 68, 12.5, SOFT)}</g>")
     return svg(w, h, "".join(b), f"{NAME}, senior AI engineer", css=BRUSH_CSS)
 
 
 def card(label, source, title, line, stats, points, narrow=False) -> str:
     w, x0 = dims(narrow)
-    b = [kicker(x0, 38, label)]
+    b = [kicker(x0, 22, label)]
     if not narrow:
-        b.append(text(SANS, source, w - x0, 38, 12.5, SOFT, anchor="end"))
-    b.append(text(DISPLAY, title, x0 - 1, 80, 30, extra=rise(.1)))
-    size, y = (14.5 if narrow else 14), 104
+        b.append(text(SANS, source, w - x0, 22, 12.5, SOFT, anchor="end"))
+    b.append(text(DISPLAY, title, x0 - 1, 60, 30, extra=rise(.1)))
+    size, y = (14.5 if narrow else 14), 83
     lines = wrap(SANS, line, size, w - 2 * x0)
     assert narrow or len(lines) == 1, f"too long for one line: {line}"
     for ln in lines:
@@ -516,31 +519,31 @@ def card(label, source, title, line, stats, points, narrow=False) -> str:
     per_row = 2 if narrow else len(stats)
     col = (w - 2 * x0) / per_row
     for i, (value, unit, lab) in enumerate(stats):
-        x, yy = x0 + col * (i % per_row), y + 48 + 78 * (i // per_row)
+        x, yy = x0 + col * (i % per_row), y + 44 + 72 * (i // per_row)
         num, nw = number(x, yy, value, unit, 36)
         assert nw < col - 8 and measure(SANS, lab, 12.5) < col - 6, (value, lab)
         b.append(f"<g{rise(.4 + .1 * i)}>{num}{text(SANS, lab, x, yy + 22, 12.5, SOFT)}</g>")
-    y += 78 * -(-len(stats) // per_row) + 8
+    y += 72 * -(-len(stats) // per_row) + 4
     b.append(hairline(x0, y, w - x0, delay=0.6))
-    pts, y = grid([(i, None, t) for i, t in points], x0, y + 18, w - 2 * x0, 1 if narrow else 2, delay=0.7)
+    pts, y = grid([(i, None, t) for i, t in points], x0, y + 14, w - 2 * x0, 1 if narrow else 2, delay=0.7)
     b.append(pts)
-    return svg(w, round(y + 14), "".join(b), title)
+    return svg(w, round(y + 2), "".join(b), title)
 
 
 def listing(label, entries, title, narrow=False) -> str:
     w, x0 = dims(narrow)
-    b = [kicker(x0, 38, label), hairline(x0, 56, w - x0, delay=0.1)]
-    body, y = grid(entries, x0, 76, w - 2 * x0, 1 if narrow else 2, delay=0.2)
+    b = [kicker(x0, 22, label), hairline(x0, 38, w - x0, delay=0.1)]
+    body, y = grid(entries, x0, 54, w - 2 * x0, 1 if narrow else 2, delay=0.2)
     b.append(body)
-    return svg(w, round(y + 10), "".join(b), title)
+    return svg(w, round(y - 2), "".join(b), title)
 
 
 def skills(narrow=False) -> str:
     w, x0 = dims(narrow)
-    b = [kicker(x0, 38, SKILLS_LABEL), hairline(x0, 56, w - x0, delay=0.1)]
-    body, y = grid(SKILLS, x0, 76, w - 2 * x0, 1 if narrow else 2, delay=0.2)
+    b = [kicker(x0, 22, SKILLS_LABEL), hairline(x0, 38, w - x0, delay=0.1)]
+    body, y = grid(SKILLS, x0, 54, w - 2 * x0, 1 if narrow else 2, delay=0.2)
     b.append(body)
-    y += 30
+    y += 22
     b += [kicker(x0, y, TOOLS_LABEL), hairline(x0, y + 18, w - x0)]
     y, k = y + 18, 0
     for group, items in TOOLS:
@@ -563,13 +566,13 @@ def skills(narrow=False) -> str:
                 k += 1
             y += 43
         b.append(hairline(x0, y, w - x0))
-    return svg(w, round(y + 22), "".join(b), "Skills and tools")
+    return svg(w, round(y + 2), "".join(b), "Skills and tools")
 
 
 def path(narrow=False) -> str:
     w, x0 = dims(narrow)
-    b = [kicker(x0, 38, PATH_LABEL), hairline(x0, 56, w - x0, delay=0.1)]
-    y = 56
+    b = [kicker(x0, 22, PATH_LABEL), hairline(x0, 38, w - x0, delay=0.1)]
+    y = 38
     for i, (when, role, where, what) in enumerate(PATH):
         g = [text(DISPLAY, when, x0, y + 31, 19)]
         if narrow:
@@ -591,17 +594,17 @@ def path(narrow=False) -> str:
     creds = [(("graduation-cap", None, c)) for c in CREDENTIALS]
     body, y = grid(creds, x0, y + 16, w - 2 * x0, 1, delay=0.5)
     b.append(body)
-    return svg(w, round(y + 8), "".join(b), "Career")
+    return svg(w, round(y - 4), "".join(b), "Career")
 
 
 def rules(narrow=False) -> str:
     """The seven rules, then Musashi's line and the seal: the page's last word."""
     w, x0 = dims(narrow)
-    b = [f"<defs>{WORN}</defs>", kicker(x0, 38, RULES_LABEL), hairline(x0, 56, w - x0, delay=0.1)]
+    b = [f"<defs>{WORN}</defs>", kicker(x0, 22, RULES_LABEL), hairline(x0, 38, w - x0, delay=0.1)]
     entries = [(NUMERALS[i], None, r) for i, r in enumerate(RULES)]
-    body, y = grid(entries, x0, 74, w - 2 * x0, 1 if narrow else 2, delay=0.2, body_size=14.5)
-    b += [body, hairline(x0, y + 6, w - x0)]
-    y += 60
+    body, y = grid(entries, x0, 54, w - 2 * x0, 1 if narrow else 2, delay=0.2, body_size=14.5)
+    b += [body, hairline(x0, y + 2, w - x0)]
+    y += 48
     b.append(text(MINCHO, QUOTE_JA, w / 2, y, 22 if narrow else 24, INK, anchor="middle", track=2 if narrow else 4, extra=rise(.6)))
     half = QUOTE_EN.index(" and ")
     y += 44
@@ -610,7 +613,134 @@ def rules(narrow=False) -> str:
         y += 32
     b.append(text(SANS_B, QUOTE_BY, w / 2, y, 10.5, SOFT, anchor="middle", track=2.0, extra=rise(1.0)))
     b.append(hanko(w / 2 - 23, y + 24, 46, ' class="press" style="animation-delay:1.5s"'))
-    return svg(w, round(y + 98), "".join(b), "Seven rules")
+    return svg(w, round(y + 84), "".join(b), "Seven rules")
+
+
+def _streaks(days) -> tuple[int, int]:
+    longest = current = run = 0
+    for _, n in days:
+        run = run + 1 if n else 0
+        longest = max(longest, run)
+    for _, n in reversed(days[:-1] if days and not days[-1][1] else days):  # today may still be empty
+        if not n:
+            break
+        current += 1
+    return longest, current
+
+
+def stat_row(items, x0, y, width, per_row, size=34, delay=0.3) -> tuple[str, float]:
+    col, out = width / per_row, []
+    for i, (value, unit, label) in enumerate(items):
+        x, yy = x0 + col * (i % per_row), y + size + 8 + (size + 38) * (i // per_row)
+        num, nw = number(x, yy, value, unit, size)
+        assert nw < col - 6 and measure(SANS, label, 12.5) < col - 4, (value, label)
+        out.append(f"<g{rise(delay + .08 * i)}>{num}{text(SANS, label, x, yy + 21, 12.5, SOFT)}</g>")
+    return "".join(out), y + (size + 38) * -(-len(items) // per_row)
+
+
+def stats(data, narrow=False) -> str:
+    """GitHub in numbers, from stats.json. The calendar and the year's figures appear once
+    the workflow has fetched them; before that the panel shows the account totals only."""
+    w, x0 = dims(narrow)
+    width = w - 2 * x0
+    fmt = lambda n: f"{n:,}"
+    when = datetime.date.fromisoformat(data["updated"]).strftime("%-d %b %Y")
+    b = [kicker(x0, 22, "GITHUB, LAST 12 MONTHS" if data.get("year") else "GITHUB IN NUMBERS"), text(SANS, f"updated {when}", w - x0, 22, 12.5, SOFT, anchor="end"),
+         hairline(x0, 38, w - x0, delay=0.1)]
+    year = data.get("year")
+    totals = [(fmt(data["repos"]), "", "public repos"), (fmt(data["stars"]), "", "stars earned"),
+              (fmt(data["forks"]), "", "forks"), (fmt(data["followers"]), "", "followers")]
+    if year:
+        totals = [(fmt(year["total"]), "", "contributions"), (fmt(year["commits"]), "", "commits"),
+                  (fmt(year["prs"]), "", "pull requests")] + totals[:2] + totals[3:]
+    row, y = stat_row(totals, x0, 38, width, 2 if narrow else len(totals))
+    b += [row, hairline(x0, y, w - x0, delay=0.5)]
+
+    if year:
+        days = year["days"]
+        weeks_shown = 26 if narrow else 53
+        first = datetime.date.fromisoformat(days[0][0])
+        offset = (first.weekday() + 1) % 7                      # weeks start on Sunday
+        cells = [None] * offset + days
+        weeks = [cells[i:i + 7] for i in range(0, len(cells), 7)][-weeks_shown:]
+        active = sorted(n for _, n in days if n)
+        peak = active[-1] if active else 0
+        q = lambda f: active[min(len(active) - 1, int(len(active) * f))] if active else 0
+        cuts = (q(.25), q(.5), q(.75))
+        step = width / len(weeks)
+        size = min(step - 3, 12)
+        b.append(text(SANS_B, "CONTRIBUTIONS, LAST " + ("6" if narrow else "12") + " MONTHS", x0, y + 26, 10.5, SOFT, track=1.6))
+        gy, month, sq = y + 54, None, []
+        for i, week in enumerate(weeks):
+            x = x0 + i * step
+            head = next(d for d in week if d)
+            m = datetime.date.fromisoformat(head[0])
+            if m.month != month and i < len(weeks) - 2:
+                if month is not None or m.day <= 7:
+                    b.append(text(SANS, m.strftime("%b"), x, gy - 8, 10.5, SOFT))
+                month = m.month
+            for j, d in enumerate(week):
+                if not d:
+                    continue
+                n = d[1]
+                fill, op = (HAIR, .55) if not n else (SHU, 1) if n == peak else (INK, .22 + .26 * sum(n > c for c in cuts))
+                sq.append(f'<rect x="{x:.1f}" y="{gy + j * (size + 3):.1f}" width="{size:.1f}" height="{size:.1f}" '
+                          f'rx="1.5" fill="{fill}" opacity="{op:.2f}"/>')
+        b.append(f'<g{rise(.6)}>{"".join(sq)}</g>')
+        y = gy + 7 * (size + 3) + 8
+        b.append(hairline(x0, y, w - x0))
+        longest, current = _streaks(days)
+        best = max(days, key=lambda d: d[1])
+        by_weekday = [0] * 7
+        for d, n in days:
+            by_weekday[datetime.date.fromisoformat(d).weekday()] += n
+        weekday = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][by_weekday.index(max(by_weekday))]
+        deep = [(str(longest), "days", "longest streak"), (str(current), "days", "current streak"),
+                (str(len(active)), "days", "active"), (f"{year['total'] / max(len(days), 1):.1f}", "", "a day, average"),
+                (str(best[1]), "", "busiest day, " + datetime.date.fromisoformat(best[0]).strftime("%-d %b")),
+                (weekday, "", "busiest weekday")]
+        row, y = stat_row(deep, x0, y, width, 2 if narrow else len(deep), size=26, delay=0.7)
+        b += [row, hairline(x0, y, w - x0)]
+
+    # languages and top repositories
+    shades = [INK, "#55524f", "#8d8a86", "#bcb9b4", HAIR]
+    langs, total = data["languages"], sum(n for _, n in data["languages"]) or 1
+    half = width if narrow else (width - 40) / 2
+
+    def languages(x, y):
+        out = [text(SANS_B, f"LANGUAGES, BY {data['languages_basis'].upper()}", x, y + 26, 10.5, SOFT, track=1.6)]
+        bx = x
+        for (name, n), shade in zip(langs, shades):
+            seg = half * n / total
+            out.append(f'<rect x="{bx:.1f}" y="{y + 40}" width="{max(seg - 2, 1):.1f}" height="8" fill="{shade}"/>')
+            bx += seg
+        yy = y + 76
+        for (name, n), shade in zip(langs, shades):
+            out.append(f'<rect x="{x}" y="{yy - 10}" width="10" height="10" fill="{shade}"/>')
+            out.append(text(SANS, name, x + 20, yy, 13.5))
+            out.append(text(SANS, f"{100 * n / total:.0f}%", x + half, yy, 13.5, SOFT, anchor="end"))
+            yy += 26
+        return "".join(out), yy - 8
+
+    def top(x, y):
+        out = [text(SANS_B, "MOST STARRED", x, y + 26, 10.5, SOFT, track=1.6)]
+        yy = y + 58
+        for i, (name, n) in enumerate(data["top"]):
+            out.append(text(SANS, name, x, yy, 13.5))
+            cw = measure(SANS, str(n), 13.5)
+            out.append(text(SANS, str(n), x + half, yy, 13.5, SOFT, anchor="end"))
+            out.append(icon("star", x + half - cw - 20, yy - 13, 15, SHU if i == 0 else SOFT))
+            out.append(hairline(x, yy + 9, x + half))
+            yy += 28
+        return "".join(out), yy - 18
+
+    lang_svg, y1 = languages(x0, y)
+    if narrow:
+        top_svg, y2 = top(x0, y1 + 6)
+    else:
+        top_svg, y2 = top(x0 + half + 40, y)
+    b += [f"<g{rise(.9)}>{lang_svg}</g>", f"<g{rise(1.0)}>{top_svg}</g>"]
+    return svg(w, round(max(y1, y2) + 4), "".join(b), "GitHub in numbers")
 
 
 def header(numeral: str, title: str, dark: bool) -> str:
@@ -629,6 +759,7 @@ def button(icon_name: str, label: str, dark: bool) -> str:
 
 
 def main() -> None:
+    data = json.loads((SRC / "stats.json").read_text())
     files = {}
     for narrow, tag in ((False, ""), (True, "-narrow")):
         files[f"hero{tag}.svg"] = hero(narrow)
@@ -638,6 +769,7 @@ def main() -> None:
         files[f"skills{tag}.svg"] = skills(narrow)
         files[f"building{tag}.svg"] = listing(BUILDING_LABEL, BUILDING, "Also building", narrow)
         files[f"path{tag}.svg"] = path(narrow)
+        files[f"stats{tag}.svg"] = stats(data, narrow)
         files[f"rules{tag}.svg"] = rules(narrow)
     for slug, numeral, title in SECTIONS:
         for mode in ("light", "dark"):
