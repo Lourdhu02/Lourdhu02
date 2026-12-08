@@ -8,6 +8,7 @@ from __future__ import annotations
 import glob
 import io
 import math
+import random
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -63,8 +64,9 @@ class Family:
             i += 1
 
 
-SERIF = Family("@fontsource/instrument-serif/files/*latin*-400-normal.woff2")
-ITALIC = Family("@fontsource/instrument-serif/files/*latin*-400-italic.woff2")
+DISPLAY = Family("@fontsource/shippori-mincho/files/*-500-normal.woff2")
+ITALIC = Family("@fontsource/cormorant-garamond/files/*latin*-500-italic.woff2")
+SEAL = Family("@fontsource/shippori-mincho/files/*-800-normal.woff2")
 SANS = Family("@fontsource/inter/files/inter-latin*-500-normal.woff2")
 SANS_B = Family("@fontsource/inter/files/inter-latin*-600-normal.woff2")
 MINCHO = Family("@fontsource/shippori-mincho/files/*-600-normal.woff2")
@@ -133,6 +135,27 @@ def vtext(fam, s, cx, top, size, fill=INK, gap=0.0, extra="") -> str:
     return f'<path d="{"".join(d)}" fill="{fill}"{extra}/>'
 
 
+def wrap(fam, s, size, width) -> list[str]:
+    lines, cur = [], ""
+    for word in s.split():
+        trial = f"{cur} {word}".strip()
+        if cur and measure(fam, trial, size) > width:
+            lines.append(cur)
+            cur = word
+        else:
+            cur = trial
+    return lines + [cur]
+
+
+def brand(slug: str, x, y, size, fill) -> str:
+    """A tool's mark in one ink. Simple Icons where it has one, a Phosphor line icon otherwise."""
+    f = NM / f"simple-icons/icons/{slug}.svg"
+    if not f.exists():
+        return icon(slug, x, y, size, fill)
+    d = re.search(r'<path d="([^"]+)"', f.read_text()).group(1)
+    return f'<path d="{d}" fill="{fill}" transform="translate({x} {y}) scale({size / 24})"/>'
+
+
 def icon(name: str, x, y, size, fill) -> str:
     raw = (NM / f"@phosphor-icons/core/assets/light/{name}-light.svg").read_text()
     inner = re.search(r"<svg[^>]*>(.*)</svg>", raw, re.S).group(1)
@@ -166,46 +189,82 @@ def hairline(x1, y, x2, color=HAIR, delay=None) -> str:
 
 
 def hanko(x, y, size, extra="") -> str:
-    """The seal: ラジュ (Raju) reversed out of vermilion, edges worn like a real stamp."""
-    pad = size * 0.11
-    glyph = (size - 2 * pad) / 3.05
-    kana = vtext(MINCHO, "ラジュ", x + size / 2, y + pad + glyph * 0.02, glyph, PAPER, gap=glyph * 0.02)
-    return (
-        f'<g{extra}><g filter="url(#worn)">'
-        f'<rect x="{x}" y="{y}" width="{size}" height="{size}" rx="{size * .09}" fill="{SHU}"/>{kana}</g></g>'
-    )
+    """The seal: 道, the Way, cut white into vermilion with edges worn like a real stamp."""
+    g = size * 0.70
+    w = measure(SEAL, SEAL_MARK, g)
+    mark = text(SEAL, SEAL_MARK, x + (size - w) / 2, y + size / 2 + g * 0.36, g, PAPER)
+    inset = size * 0.075
+    frame = (f'<rect x="{x + inset}" y="{y + inset}" width="{size - 2 * inset}" height="{size - 2 * inset}" '
+             f'fill="none" stroke="{PAPER}" stroke-width="{size * .022:.2f}"/>')
+    return (f'<g{extra}><g filter="url(#worn)">'
+            f'<rect x="{x}" y="{y}" width="{size}" height="{size}" rx="{size * .06}" fill="{SHU}"/>{frame}{mark}</g></g>')
 
 
 WORN = (
     '<filter id="worn" x="-5%" y="-5%" width="110%" height="110%">'
-    '<feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="7" result="n"/>'
-    '<feDisplacementMap in="SourceGraphic" in2="n" scale="1.6"/></filter>'
+    '<feTurbulence type="fractalNoise" baseFrequency=".7" numOctaves="2" seed="7" result="n"/>'
+    '<feDisplacementMap in="SourceGraphic" in2="n" scale="2"/></filter>'
 )
 
 
-def enso(cx, cy, r) -> str:
-    """One brush circle. A crescent between two off-centre circles gives the stroke its
-    swelling width; a dashed mask reveals it once, the way the brush travelled."""
-    dx, dy, thin = r * 0.045, -r * 0.035, r * 0.115
-    ri = r - thin
-    shape = (
-        f"M{cx - r} {cy}a{r} {r} 0 1 0 {2 * r} 0a{r} {r} 0 1 0 {-2 * r} 0Z"
-        f"M{cx + dx - ri} {cy + dy}a{ri} {ri} 0 1 1 {2 * ri} 0a{ri} {ri} 0 1 1 {-2 * ri} 0Z"
-    )
-    rm = r - thin / 2
-    a0, sweep = math.radians(118), math.radians(336)  # starts lower-left, leaves the circle open
-    pts = [(cx + rm * math.cos(a0 + sweep * t / 48), cy + rm * math.sin(a0 + sweep * t / 48)) for t in range(49)]
-    path = "M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in pts)
+def enso(cx, cy, r, seed=4) -> str:
+    """One brush circle, drawn the way a brush makes it: a loaded, heavy start, pressure
+    that swells and eases, then the ink runs out and the bristles split into dry streaks.
+    A dashed mask reveals it once along the path the brush took."""
+    rnd = random.Random(seed)
+    a0, sweep, base = math.radians(128), math.radians(338), r * 0.17
+
+    def radius(t):  # the hand drifts inward and never quite closes the circle
+        return r * (1 - 0.045 * t + 0.012 * math.sin(7 * t + 1))
+
+    def width(t):
+        load = 1 + 0.30 * math.exp(-((t / 0.07) ** 2))          # wet start
+        swell = 1 + 0.16 * math.sin(math.pi * min(t / 0.75, 1)) ** 2
+        fade = 1.0 if t < 0.66 else max(0.0, 1 - ((t - 0.66) / 0.26) ** 1.6)
+        return base * load * swell * fade
+
+    def pt(t, off):
+        a, rr = a0 + sweep * t, radius(t) + off
+        return cx + rr * math.cos(a), cy + rr * math.sin(a)
+
+    def arc(t0, t1, off, n=40):
+        return "M" + "L".join("{:.1f} {:.1f}".format(*pt(t0 + (t1 - t0) * i / n, off)) for i in range(n + 1))
+
+    n = 160
+    ts = [0.93 * i / n for i in range(n + 1)]
+    outer = [pt(t, width(t) * 0.56) for t in ts]
+    inner = [pt(t, -width(t) * 0.44) for t in reversed(ts)]
+    body = "M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in outer + inner) + "Z"
+    sx, sy = pt(0, width(0) * 0.06)
+    head = f'<circle cx="{sx:.1f}" cy="{sy:.1f}" r="{width(0) * 0.5:.1f}" fill="{INK}"/>'
+
+    streaks, bristles = [], []
+    for _ in range(11):   # paper showing through where the bristles part
+        off = rnd.uniform(-0.40, 0.50) * base
+        t0, t1 = rnd.uniform(0.30, 0.62), rnd.uniform(0.80, 0.93)
+        dash = " ".join(f"{rnd.uniform(8, 60):.0f} {rnd.uniform(3, 22):.0f}" for _ in range(3))
+        streaks.append(f'<path d="{arc(t0, t1, off)}" stroke="{PAPER}" stroke-width="{rnd.uniform(.5, 1.5):.1f}" '
+                       f'stroke-dasharray="{dash}" fill="none" stroke-linecap="round"/>')
+    for _ in range(13):   # single bristles carrying the last of the ink
+        off = rnd.uniform(-0.42, 0.54) * base
+        t0, t1 = rnd.uniform(0.60, 0.80), rnd.uniform(0.90, 1.0)
+        dash = " ".join(f"{rnd.uniform(10, 50):.0f} {rnd.uniform(2, 14):.0f}" for _ in range(3))
+        bristles.append(f'<path d="{arc(t0, t1, off)}" stroke="{INK}" stroke-width="{rnd.uniform(.7, 2.4):.1f}" '
+                        f'stroke-dasharray="{dash}" fill="none" stroke-linecap="round"/>')
+    box = f'x="{cx - r * 1.4:.0f}" y="{cy - r * 1.4:.0f}" width="{r * 2.8:.0f}" height="{r * 2.8:.0f}"'
     return (
-        '<defs><filter id="bristle" x="-10%" y="-10%" width="120%" height="120%">'
-        '<feTurbulence type="fractalNoise" baseFrequency=".02 .3" numOctaves="2" seed="11" result="n"/>'
-        '<feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter>'
-        f'<mask id="reveal" maskUnits="userSpaceOnUse" x="{cx - r - 12}" y="{cy - r - 12}" width="{2 * r + 24}" height="{2 * r + 24}">'
-        f'<path class="brush" d="{path}" pathLength="1" fill="none" stroke="#fff" stroke-width="{thin * 2.6:.1f}" stroke-linecap="round"/>'
-        "</mask></defs>"
-        f'<g mask="url(#reveal)"><path d="{shape}" fill="{INK}" fill-rule="evenodd" filter="url(#bristle)"/></g>'
+        f'<defs><filter id="bristle" filterUnits="userSpaceOnUse" {box}>'
+        '<feTurbulence type="fractalNoise" baseFrequency=".05 .09" numOctaves="3" seed="3" result="n"/>'
+        '<feDisplacementMap in="SourceGraphic" in2="n" scale="4.5"/></filter>'
+        f'<mask id="reveal" maskUnits="userSpaceOnUse" {box}>'
+        f'<path class="brush" d="{arc(0, 1, 0, 90)}" pathLength="1" fill="none" stroke="#fff" '
+        f'stroke-width="{base * 3.2:.1f}" stroke-linecap="round"/></mask></defs>'
+        f'<g mask="url(#reveal)"><g filter="url(#bristle)"><path d="{body}" fill="{INK}"/>{head}'
+        f'{"".join(streaks)}{"".join(bristles)}</g></g>'
     )
 
+
+BRUSH_CSS = MOTION + ".brush{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 2.1s cubic-bezier(.45,0,.2,1) .5s forwards}"
 
 # ───────────────────────────── content ─────────────────────────────
 
@@ -213,19 +272,36 @@ NAME = "Lourdu Raju"
 ROLE = "SENIOR AI ENGINEER"
 PLACE = "BENGALURU"
 TAGLINE = ["Vision models that are fast,", "honest and boring to run."]
-STATS = [("40M", "readings in production"), ("91%", "live accuracy, up from 79%"), ("9×", "faster p50, 1,415 to 156 ms")]
-KANJI = "鍛錬"  # tanren: to forge and to temper; Musashi's word for training
+STATS = [("40M", "", "readings in production"), ("91", "%", "live accuracy, up from 79%"), ("9", "×", "faster p50, 1,415 to 156 ms")]
+KANJI = "鍛錬"       # tanren: to forge and to temper; Musashi's word for training
+SEAL_MARK = "道"     # dō, the Way, as in Dokkōdō
 
-LEDGER_LABEL = "METER-READING OCR IN PRODUCTION"
-LEDGER = [
-    ("Live accuracy", "91%", "from 79%"),
-    ("Latency, p50", "156 ms", "from 1,415 ms"),
-    ("Classifier compute", "3.3 ms", "from 309.5 ms"),
-    ("Throughput", "321 img/s", "from 19 img/s"),
+# slug, label, source, title, one line, [(value, unit, label)]
+CARDS = [
+    ("sujanix", "IN PRODUCTION", "Sujanix", "Meter-reading OCR",
+     "One photo in, one reading out, for a state electricity utility. Up to 330K requests a day on one GPU.",
+     [("91", "%", "live accuracy, from 79%"), ("156", "ms", "p50 latency, from 1,415"),
+      ("3.3", "ms", "classifier, from 309.5"), ("321", "img/s", "throughput, from 19")]),
+    ("lannotex", "OPEN SOURCE  ·  V1.0", "Lourdhu02/Lannotex", "Lannotex",
+     "A desktop tool for labelling images that stays fast on real datasets. Offline, MIT, on PyPI.",
+     [("0.2", "ms", "per edit on a 200-shape image"), ("98", "ms", "to reopen a 900 MP TIFF"),
+      ("300", "+", "tests, speed gated in CI")]),
+    ("svtrv3", "RESEARCH AND DEVELOPMENT", "lourdu-raju/svtrv3", "SVTRv3",
+     "A reader for seven-segment displays. It predicts the lamps, then cross-checks them as characters.",
+     [("9", "views", "of each crop, against glare"), ("3–55", "M", "parameters, in six sizes"),
+      ("2–8", "ms", "per image on a GPU")]),
 ]
 
-SECTIONS = [("work", "一", "Selected work"), ("building", "二", "Also building"),
-            ("notes", "三", "Field notes"), ("path", "四", "Path")]
+TOOLS_LABEL = "TOOLS I SHIP WITH"
+TOOLS = [
+    ("Models", [("pytorch", "PyTorch"), ("onnx", "ONNX"), ("opencv", "OpenCV"), ("ultralytics", "YOLO"), ("huggingface", "Hugging Face")]),
+    ("Serving", [("nvidia", "TensorRT"), ("nvidia", "Triton"), ("fastapi", "FastAPI"), ("docker", "Docker"), ("kubernetes", "Kubernetes")]),
+    ("Cloud · Ops", [("cloud", "AWS"), ("dvc", "DVC"), ("mlflow", "MLflow"), ("postgresql", "PostgreSQL"), ("githubactions", "GitHub Actions")]),
+    ("Code · Agents", [("python", "Python"), ("cplusplus", "C++"), ("langgraph", "LangGraph"), ("qdrant", "Qdrant"), ("linux", "Linux")]),
+]
+
+SECTIONS = [("work", "一", "Selected work"), ("tools", "二", "Tools"),
+            ("building", "三", "Also building"), ("notes", "四", "Field notes")]
 
 LINKS = [("portfolio", "globe-simple", "Portfolio"), ("linkedin", "linkedin-logo", "LinkedIn"),
          ("email", "envelope-simple", "Email"), ("kaggle", "chart-line-up", "Kaggle")]
@@ -235,114 +311,122 @@ QUOTE_EN = "Think lightly of yourself and deeply of the world."
 QUOTE_BY = "MIYAMOTO MUSASHI · DOKKŌDŌ, 1645"
 
 
-def hero() -> str:
-    h, x0 = 430, 52
-    cx, cy, r = 624, 170, 104
-    b = [f"<defs>{WORN}</defs>"]
-    b.append(f'<rect x="{x0}" y="62" width="7" height="7" fill="{SHU}" class="rise"/>')
-    b.append(text(SANS_B, f"{ROLE}  ·  {PLACE}", x0 + 18, 70.5, 12.5, SOFT, track=2.2,
-                  extra=' class="rise"'))
-    b.append(text(SERIF, NAME, x0 - 4, 168, 92, extra=' class="rise" style="animation-delay:.15s"'))
+def kicker(x, y, label, size=12, track=2.0, extra="") -> str:
+    return (f'<g{extra}><rect x="{x}" y="{y - 8.5}" width="7" height="7" fill="{SHU}"/>'
+            f"{text(SANS_B, label, x + 17, y, size, SOFT, track=track)}</g>")
+
+
+def number(x, y, value, unit, size) -> tuple[str, float]:
+    w = measure(DISPLAY, value, size)
+    out = text(DISPLAY, value, x, y, size)
+    if unit:
+        tight = unit in "%+×"
+        fam, usize, gap = (DISPLAY, size * 0.72, 2) if tight else (ITALIC, size * 0.62, 6)
+        out += text(fam, unit, x + w + gap, y, usize, INK if tight else SOFT)
+        w += gap + measure(fam, unit, usize)
+    return out, w
+
+
+def hero(narrow=False) -> str:
+    w, h, x0 = (420, 540, 28) if narrow else (W, 430, 52)
+    cx, cy, r = (318, 108, 62) if narrow else (628, 170, 102)
+    rise = lambda d: f' class="rise" style="animation-delay:{d}s"'
+    b = [f"<defs>{WORN}</defs>", enso(cx, cy, r)]
+    seal = 40 if narrow else 54
+    b.append(hanko(cx + r * 0.56, cy + r * 0.40, seal, ' class="press" style="animation-delay:2.7s"'))
+    if narrow:
+        b.append(kicker(x0, 50, ROLE, extra=' class="rise"'))
+        b.append(text(SANS_B, PLACE, x0 + 17, 70, 12, SOFT, track=2.0, extra=' class="rise"'))
+        name_y, name_size, tag_y, tag_size, rule_y = 244, 58, 288, 27, 352
+    else:
+        b.append(kicker(x0, 71, f"{ROLE}  ·  {PLACE}", 12.5, 2.2, ' class="rise"'))
+        b.append(vtext(SEAL, KANJI, 780, 58, 19, INK, gap=5, extra=rise(2.4)))
+        b.append(f'<rect x="779.5" y="112" width="1" height="42" fill="{SHU}"{rise(2.4)}/>')
+        name_y, name_size, tag_y, tag_size, rule_y = 164, 72, 214, 31, 322
+    assert x0 + measure(DISPLAY, NAME, name_size) < (w - x0 if narrow else cx - r - 16), "name too wide"
+    b.append(text(DISPLAY, NAME, x0 - 2, name_y, name_size, extra=rise(.15)))
     for i, line in enumerate(TAGLINE):
-        b.append(text(ITALIC, line, x0, 218 + 34 * i, 28, SOFT, extra=' class="rise" style="animation-delay:.35s"'))
-    b.append(enso(cx, cy, r))
-    b.append(hanko(cx + r * 0.52, cy + r * 0.50, 46, ' class="press" style="animation-delay:2.5s"'))
-    b.append(vtext(MINCHO, KANJI, 778, 60, 19, INK, gap=5, extra=' class="rise" style="animation-delay:2.2s"'))
-    b.append(f'<rect x="777.5" y="113" width="1" height="42" fill="{SHU}" class="rise" style="animation-delay:2.2s"/>')
-    b.append(hairline(x0, 322, W - x0, delay=0.7))
-    col = (W - 2 * x0) / 3
-    for i, (num, label) in enumerate(STATS):
-        x = x0 + col * i
-        d = f' class="rise" style="animation-delay:{1.1 + .15 * i:.2f}s"'
-        b.append(f"<g{d}>{text(SERIF, num, x, 376, 44)}{text(SANS, label, x, 399, 12.5, SOFT)}</g>")
-    css = MOTION + ".brush{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.9s cubic-bezier(.5,0,.15,1) .5s forwards}"
-    return svg(W, h, "".join(b), f"{NAME}, senior AI engineer", css=css)
+        b.append(text(ITALIC, line, x0, tag_y + (tag_size + 5) * i, tag_size, SOFT, extra=rise(.35)))
+    b.append(hairline(x0, rule_y, w - x0, delay=0.7))
+    col = (w - 2 * x0) / 3
+    for i, (num, unit, label) in enumerate(STATS):
+        d = rise(f"{1.1 + .15 * i:.2f}")
+        if narrow:
+            y = rule_y + 50 + 50 * i
+            b.append(f"<g{d}>{number(x0, y, num, unit, 32)[0]}{text(SANS, label, x0 + 96, y - 3, 14, SOFT)}</g>")
+            assert x0 + 96 + measure(SANS, label, 14) < w - 12, label
+        else:
+            x = x0 + col * i
+            b.append(f"<g{d}>{number(x, 376, num, unit, 38)[0]}{text(SANS, label, x, 400, 12.5, SOFT)}</g>")
+    return svg(w, h, "".join(b), f"{NAME}, senior AI engineer", css=BRUSH_CSS)
 
 
-def hero_narrow() -> str:
-    """The hero for phones: same parts, stacked, sized to stay readable at 340 px."""
-    w, h, x0 = 420, 520, 28
-    cx, cy, r = 326, 100, 58
-    b = [f"<defs>{WORN}</defs>"]
-    b.append(f'<rect x="{x0}" y="41" width="7" height="7" fill="{SHU}" class="rise"/>')
-    b.append(text(SANS_B, ROLE, x0 + 17, 49.5, 12, SOFT, track=2.0, extra=' class="rise"'))
-    b.append(text(SANS_B, PLACE, x0 + 17, 69.5, 12, SOFT, track=2.0, extra=' class="rise"'))
-    b.append(enso(cx, cy, r))
-    b.append(hanko(cx + r * 0.50, cy + r * 0.46, 34, ' class="press" style="animation-delay:2.5s"'))
-    b.append(text(SERIF, NAME, x0 - 3, 236, 76, extra=' class="rise" style="animation-delay:.15s"'))
-    for i, line in enumerate(TAGLINE):
-        b.append(text(ITALIC, line, x0, 276 + 30 * i, 25, SOFT, extra=' class="rise" style="animation-delay:.35s"'))
-    b.append(hairline(x0, 338, w - x0, delay=0.7))
-    for i, (num, label) in enumerate(STATS):
-        y = 386 + 50 * i
-        d = f' class="rise" style="animation-delay:{1.1 + .15 * i:.2f}s"'
-        b.append(f"<g{d}>{text(SERIF, num, x0, y, 38)}{text(SANS, label, x0 + 96, y - 3, 14, SOFT)}</g>")
-        assert x0 + 96 + measure(SANS, label, 14) < w - 12, label
-    css = MOTION + ".brush{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.9s cubic-bezier(.5,0,.15,1) .5s forwards}"
-    return svg(w, h, "".join(b), f"{NAME}, senior AI engineer", css=css)
+def card(label, source, title, line, stats, narrow=False) -> str:
+    w, x0 = (420, 28) if narrow else (W, 52)
+    rise = lambda d: f' class="rise" style="animation-delay:{d:.2f}s"'
+    b = [kicker(x0, 50, label, 11.5 if narrow else 12, 1.8)]
+    if not narrow:
+        b.append(text(SANS, source, w - x0, 50, 12.5, SOFT, anchor="end"))
+    b.append(text(DISPLAY, title, x0 - 1, 96, 32, extra=rise(.1)))
+    size = 15 if narrow else 14.5
+    lines = wrap(SANS, line, size, w - 2 * x0)
+    assert narrow or len(lines) == 1, f"too long for one line: {line}"
+    y = 124
+    for ln in lines:
+        b.append(text(SANS, ln, x0, y, size, SOFT, extra=rise(.2)))
+        y += size * 1.5
+    y += 2
+    b.append(hairline(x0, y, w - x0, delay=0.3))
+    per_row = 2 if narrow else len(stats)
+    col = (w - 2 * x0) / per_row
+    for i, (value, unit, lab) in enumerate(stats):
+        x, yy = x0 + col * (i % per_row), y + 56 + 92 * (i // per_row)
+        num, nw = number(x, yy, value, unit, 40)
+        labs = wrap(SANS, lab, 12.5, col - 14)
+        assert nw < col - 10 and len(labs) <= 2, (value, lab)
+        lab_svg = "".join(text(SANS, l, x, yy + 23 + 16 * j, 12.5, SOFT) for j, l in enumerate(labs))
+        b.append(f"<g{rise(.4 + .12 * i)}>{num}{lab_svg}</g>")
+    rows = -(-len(stats) // per_row)
+    h = y + 92 * rows + (34 if narrow else 20)
+    b.append(hairline(x0, h - 22, w - x0, delay=0.9))
+    return svg(w, round(h), "".join(b), title)
 
 
-def ledger_narrow() -> str:
-    w, x0 = 420, 28
-    b = [f'<rect x="{x0}" y="36" width="7" height="7" fill="{SHU}"/>',
-         text(SANS_B, LEDGER_LABEL, x0 + 17, 44.5, 11.5, SOFT, track=1.6),
-         hairline(x0, 66, w - x0, delay=0.1)]
-    col = (w - 2 * x0) / 2
-    for i, (label, now, was) in enumerate(LEDGER):
-        x, y = x0 + col * (i % 2), 66 + 128 * (i // 2)
-        value, _, unit = now.partition(" ")
-        num = text(SERIF, value, x, y + 86, 52)
-        if unit:
-            num += text(ITALIC, unit, x + measure(SERIF, value, 52) + 6, y + 86, 21, SOFT)
-        b.append(f'<g class="rise" style="animation-delay:{.3 + .14 * i:.2f}s">'
-                 f"{text(SANS, label, x, y + 32, 14, SOFT)}{num}"
-                 f'<rect x="{x}" y="{y + 104}" width="14" height="1.5" fill="{SHU}"/>'
-                 f"{text(SANS, was, x + 22, y + 109, 14, SOFT)}</g>")
-    b.append(hairline(x0, 334, w - x0, delay=0.9))
-    return svg(w, 358, "".join(b), "Production results")
-
-
-def closing_narrow() -> str:
-    w = 420
-    half = QUOTE_EN.index(" and ")
-    b = [f"<defs>{WORN}</defs>",
-         hairline(28, 34, w - 28, delay=0.1),
-         text(MINCHO, QUOTE_JA, w / 2, 90, 22, INK, anchor="middle", track=2, extra=' class="rise" style="animation-delay:.3s"'),
-         text(ITALIC, QUOTE_EN[:half], w / 2, 134, 25, SOFT, anchor="middle", extra=' class="rise" style="animation-delay:.5s"'),
-         text(ITALIC, QUOTE_EN[half + 1:], w / 2, 164, 25, SOFT, anchor="middle", extra=' class="rise" style="animation-delay:.5s"'),
-         text(SANS_B, QUOTE_BY, w / 2, 200, 11, SOFT, anchor="middle", track=1.8, extra=' class="rise" style="animation-delay:.7s"'),
-         hanko(w / 2 - 19, 224, 38, ' class="press" style="animation-delay:1.3s"')]
-    return svg(w, 292, "".join(b), "Closing words")
-
-
-def ledger() -> str:
-    h, x0 = 232, 52
-    b = [f'<rect x="{x0}" y="46" width="7" height="7" fill="{SHU}"/>',
-         text(SANS_B, LEDGER_LABEL, x0 + 18, 54.5, 12, SOFT, track=2.0),
-         hairline(x0, 78, W - x0, delay=0.1)]
-    col = (W - 2 * x0) / len(LEDGER)
-    for i, (label, now, was) in enumerate(LEDGER):
-        x = x0 + col * i
-        value, _, unit = now.partition(" ")
-        num = text(SERIF, value, x, 158, 52)
-        if unit:
-            num += text(ITALIC, unit, x + measure(SERIF, value, 52) + 7, 158, 21, SOFT)
-        assert measure(SERIF, value, 52) + (measure(ITALIC, unit, 21) + 7 if unit else 0) < col - 12, now
-        b.append(f'<g class="rise" style="animation-delay:{.3 + .14 * i:.2f}s">'
-                 f"{text(SANS, label, x, 106, 12.5, SOFT)}{num}"
-                 f'<rect x="{x}" y="176" width="14" height="1.5" fill="{SHU}"/>'
-                 f"{text(SANS, was, x + 22, 181, 12.5, SOFT)}</g>")
-    b.append(hairline(x0, 206, W - x0, delay=0.9))
-    return svg(W, h, "".join(b), "Production results")
+def tools(narrow=False) -> str:
+    w, x0 = (420, 28) if narrow else (W, 52)
+    b = [kicker(x0, 46, TOOLS_LABEL, 11.5 if narrow else 12, 1.8), hairline(x0, 68, w - x0, delay=0.1)]
+    y, k = 68, 0
+    for group, items in TOOLS:
+        if narrow:
+            b.append(text(SANS_B, group.upper(), x0, y + 30, 10.5, SOFT, track=1.6))
+            col = (w - 2 * x0) / 2
+            for i, (slug, name) in enumerate(items):
+                x, yy = x0 + col * (i % 2), y + 62 + 34 * (i // 2)
+                b.append(f'<g class="rise" style="animation-delay:{.2 + .03 * k:.2f}s">'
+                         f"{brand(slug, x, yy - 15, 18, INK)}{text(SANS, name, x + 28, yy, 15, INK)}</g>")
+                k += 1
+            y += 62 + 34 * -(-len(items) // 2)
+        else:
+            lab_w = 112
+            b.append(text(SANS_B, group.upper(), x0, y + 31, 10.5, SOFT, track=1.6))
+            col = (w - 2 * x0 - lab_w) / len(items)
+            for i, (slug, name) in enumerate(items):
+                x = x0 + lab_w + col * i
+                assert 26 + measure(SANS, name, 13) < col - 3, name
+                b.append(f'<g class="rise" style="animation-delay:{.2 + .03 * k:.2f}s">'
+                         f"{brand(slug, x, y + 17, 17, INK)}{text(SANS, name, x + 26, y + 31, 13, INK)}</g>")
+                k += 1
+            y += 52
+        b.append(hairline(x0, y, w - x0))
+    return svg(w, round(y + 26), "".join(b), "Tools")
 
 
 def header(numeral: str, title: str, dark: bool) -> str:
     ink, hair, shu = (DARK_INK, DARK_HAIR, DARK_SHU) if dark else (INK, HAIR, SHU)
-    h = 60
-    b = [text(MINCHO, numeral, 2, 41, 21, shu), text(SERIF, title, 38, 43, 33, ink)]
-    x = 38 + measure(SERIF, title, 33) + 20
+    b = [text(SEAL, numeral, 2, 40, 20, shu), text(DISPLAY, title, 36, 42, 27, ink)]
+    x = 36 + measure(DISPLAY, title, 27) + 20
     b.append(hairline(x, 33, x + 96, hair))
-    return svg(round(x + 96), h, "".join(b), title, paper=False, css="")
+    return svg(round(x + 96), 60, "".join(b), title, paper=False, css="")
 
 
 def button(icon_name: str, label: str, dark: bool) -> str:
@@ -352,26 +436,38 @@ def button(icon_name: str, label: str, dark: bool) -> str:
     return svg(w, 34, b, label, paper=False, css="")
 
 
-def closing() -> str:
-    h = 250
-    b = [f"<defs>{WORN}</defs>",
-         hairline(52, 40, W - 52, delay=0.1),
-         text(MINCHO, QUOTE_JA, W / 2, 98, 23, INK, anchor="middle", track=3, extra=' class="rise" style="animation-delay:.3s"'),
-         text(ITALIC, QUOTE_EN, W / 2, 140, 25, SOFT, anchor="middle", extra=' class="rise" style="animation-delay:.5s"'),
-         text(SANS_B, QUOTE_BY, W / 2, 172, 10.5, SOFT, anchor="middle", track=2.0, extra=' class="rise" style="animation-delay:.7s"'),
-         hanko(W / 2 - 17, 194, 34, ' class="press" style="animation-delay:1.3s"')]
-    return svg(W, h, "".join(b), "Closing words")
+def closing(narrow=False) -> str:
+    w, x0 = (420, 28) if narrow else (W, 52)
+    rise = lambda d: f' class="rise" style="animation-delay:{d}s"'
+    b = [f"<defs>{WORN}</defs>", hairline(x0, 38, w - x0, delay=0.1),
+         text(MINCHO, QUOTE_JA, w / 2, 96, 22 if narrow else 24, INK, anchor="middle", track=2 if narrow else 4, extra=rise(.3))]
+    half = QUOTE_EN.index(" and ")
+    en = [QUOTE_EN[:half], QUOTE_EN[half + 1:]] if narrow else [QUOTE_EN]
+    y = 142
+    for ln in en:
+        b.append(text(ITALIC, ln, w / 2, y, 28, SOFT, anchor="middle", extra=rise(.5)))
+        y += 32
+    b.append(text(SANS_B, QUOTE_BY, w / 2, y + 2, 10.5, SOFT, anchor="middle", track=2.0, extra=rise(.7)))
+    b.append(hanko(w / 2 - 23, y + 30, 46, ' class="press" style="animation-delay:1.3s"'))
+    return svg(w, round(y + 112), "".join(b), "Closing words")
 
 
 def main() -> None:
-    files = {"hero.svg": hero(), "ledger.svg": ledger(), "closing.svg": closing(),
-             "hero-narrow.svg": hero_narrow(), "ledger-narrow.svg": ledger_narrow(), "closing-narrow.svg": closing_narrow()}
+    files = {}
+    for narrow, tag in ((False, ""), (True, "-narrow")):
+        files[f"hero{tag}.svg"] = hero(narrow)
+        files[f"tools{tag}.svg"] = tools(narrow)
+        files[f"closing{tag}.svg"] = closing(narrow)
+        for slug, *rest in CARDS:
+            files[f"card-{slug}{tag}.svg"] = card(*rest, narrow=narrow)
     for slug, numeral, title in SECTIONS:
         for mode in ("light", "dark"):
             files[f"h-{slug}-{mode}.svg"] = header(numeral, title, mode == "dark")
     for slug, icon_name, label in LINKS:
         for mode in ("light", "dark"):
             files[f"btn-{slug}-{mode}.svg"] = button(icon_name, label, mode == "dark")
+    for old in OUT.glob("*.svg"):
+        old.unlink()
     for name, data in files.items():
         (OUT / name).write_text(data, encoding="utf-8")
         print(f"{name:26s} {len(data) / 1024:6.1f} KB")

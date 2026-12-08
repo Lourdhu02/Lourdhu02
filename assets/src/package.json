@@ -3,9 +3,10 @@
   "private": true,
   "description": "Fonts and icons for the profile README's generated images (built by build.py).",
   "dependencies": {
-    "@fontsource/instrument-serif": "5.2.8",
+    "@fontsource/cormorant-garamond": "5.3.1",
     "@fontsource/inter": "5.2.8",
     "@fontsource/shippori-mincho": "5.2.8",
-    "@phosphor-icons/core": "2.1.1"
+    "@phosphor-icons/core": "2.1.1",
+    "simple-icons": "16.32.0"
   }
 }
